@@ -3,63 +3,169 @@ import {
   Table,
   Form,
   Button,
-  Alert
+  Alert,
+  Modal
 } from 'react-bootstrap';
-import { FaPlus } from 'react-icons/fa';
-import { FaMagnifyingGlass } from 'react-icons/fa6';
 
 const InstituicaoEnsino = () => {
 
-
- const [instituicoes, setInstituicoes] = useState([]);
+// ======================================USERSTATES==================================================
+    const [instituicoes, setInstituicoes] = useState([]);
 
     const [nomeInstituicao, setNomeInstituicao] = useState('');
     const [mensagem, setMensagem] = useState('');
 
+    const [mostrarModal, setMostrarModal] = useState(false);
+    const [instituicaoExcluir, setInstituicaoExcluir] = useState(null);
+
     const [idEditando, setIdEditando] = useState(null);
 
-        const excluirInstituicao = async (id) => {
-            const confirmar = window.confirm(
-                'Are u sure about that?'
-            );
+    const [show, setShow] = useState(false);
 
-            if (!confirmar) {
-                return;
-            }
+    const [form, setForm] = useState({
+        no_entidade: "",
+        co_entidade: "",
+        no_uf: "",
+        sg_uf: "",
+        co_uf: "",
+        no_municipio: "",
+        co_municipio: "",
+        nu_ano_censo: "",
+        qt_mat_bas: ""
+    });
 
-            try {
-                const resposta = await fetch(
-                    `http://localhost:3000/instituicoes/${id}`,
-                    {
-                        method: 'DELETE'
-                    }
-                );
+    const [estados, setEstados] = useState([]);
+    const [municipios, setMunicipios] = useState([]);
 
-                if (!resposta.ok) {
-                    throw new Error('consegui n');
-                }
+    const [ufSelecionada, setUfSelecionada] = useState("");
+//================================================================================================
 
-                setInstituicoes(atual =>
-                    atual.filter(item => item.id !== id)
-                );
+//======================================FUNÇOES===================================================
+    const carregarInstituicoes = async () => {
+    try {
+        const resposta = await fetch(
+            'http://localhost:3000/instituicoes'
+        );
 
-                setMensagem('foi de vapo!');
+        if (!resposta.ok) {
+            throw new Error('Erro ao carregar instituições.');
+        }
 
-            } catch (erro) {
-                console.log(erro);
-                setMensagem(erro.message);
-            }
-        };
+        const dados = await resposta.json();
 
-        const salvarEdicao = async (e) => {
-        e.preventDefault();
+        const maiores = dados
+            .filter(item => item.qt_mat_bas !== null)
+            .sort((a, b) => b.qt_mat_bas - a.qt_mat_bas)
+            .slice(0, 10);
 
-        const nome = nomeInstituicao.trim();
+        setInstituicoes(maiores);
 
-        if (!nome) {
-            setMensagem('Digite o nome da instituiçao.');
+    } catch (erro) {
+        console.log(erro);
+    }
+    };
+    carregarInstituicoes();
+    const validateForm = () => {
+        const errors = {};
+
+        if (!form.no_entidade.trim()) {
+            errors.no_entidade = "Informe o nome da instituição.";
+        }
+
+        if (!form.co_entidade) {
+            errors.co_entidade = "Informe o código da instituição.";
+        }
+
+        if (!form.co_uf) {
+            errors.co_uf = "Selecione uma UF.";
+        }
+
+        if (!form.co_municipio) {
+            errors.co_municipio = "Selecione um município.";
+        }
+
+        if (!form.nu_ano_censo) {
+            errors.nu_ano_censo = "Informe o ano do Censo.";
+        }
+
+        if (form.qt_mat_bas === "" || Number(form.qt_mat_bas) < 0) {
+            errors.qt_mat_bas = "Informe uma quantidade válida de matrículas.";
+        }
+
+        setForm(prev => ({ ...prev, errors }));
+
+        return Object.keys(errors).length === 0;
+    };
+
+    const abrirModal = (item) => {
+        setInstituicaoExcluir(item);
+        setMostrarModal(true);
+    };
+
+    const fecharModal = () => {
+        setMostrarModal(false);
+        setInstituicaoExcluir(null);
+    };
+
+    const salvarForm = (event) => {
+        event.preventDefault();
+
+        if (!validateForm()) {
             return;
         }
+
+        if (idEditando !== null) {
+            salvarEdicao(event);
+        } else {
+            cadastrarInstituicao(event);
+        }
+    };
+
+    const showModal = () => setShow(!show);
+
+    const handleChange = (event) => {
+        setForm((prevState) => ({
+            ...prevState,
+            [event.target.name]: event.target.value
+        }));
+    };
+
+
+            const excluirInstituicao = async () => {
+                try {
+                    const resposta = await fetch(
+                        `http://localhost:3000/instituicoes/${instituicaoExcluir.id}`,
+                        {
+                            method: 'DELETE'
+                        }
+                    );
+
+                    if (!resposta.ok) {
+                        throw new Error('Erro ao excluir instituiçao.');
+                    }
+
+                    await carregarInstituicoes();
+
+                    setMensagem('Instituiçao excluída com sucesso!');
+                    fecharModal();
+
+                } catch (erro) {
+                    console.log(erro);
+                    setMensagem(erro.message);
+                }
+            };
+
+    const salvarEdicao = async () => {
+        const dados = {
+            ...form,
+            co_entidade: Number(form.co_entidade),
+            co_uf: Number(form.co_uf),
+            co_municipio: Number(form.co_municipio),
+            nu_ano_censo: Number(form.nu_ano_censo),
+            qt_mat_bas: Number(form.qt_mat_bas)
+        };
+
+        delete dados.errors;
 
         try {
             const resposta = await fetch(
@@ -69,127 +175,225 @@ const InstituicaoEnsino = () => {
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({
-                        no_entidade: nome
-                    })
+                    body: JSON.stringify(dados)
                 }
             );
 
-            const dadosResposta = await resposta.json();
-
             if (!resposta.ok) {
-                throw new Error('Erro ao editar instituiçao.');
+                throw new Error('Erro ao editar instituição.');
             }
 
-            setInstituicoes(atual =>
-                atual.map(item =>
-                    item.id === idEditando
-                        ? { ...item, ...dadosResposta }
-                        : item
-                )
-            );
+            await carregarInstituicoes();
 
-            setMensagem('Instituiçao atualizada com sucesso!');
-            setNomeInstituicao('');
+            setMensagem('Instituição atualizada com sucesso!');
+            setShow(false);
             setIdEditando(null);
 
         } catch (erro) {
+            console.log(erro);
             setMensagem(erro.message);
         }
     };
 
-    const cadastrarInstituicao = async (e) => {
-    e.preventDefault();
+    const cadastrarInstituicao = async () => {
+        const dados = {
+            ...form,
+            co_entidade: Number(form.co_entidade),
+            co_uf: Number(form.co_uf),
+            co_municipio: Number(form.co_municipio),
+            nu_ano_censo: Number(form.nu_ano_censo),
+            qt_mat_bas: Number(form.qt_mat_bas)
+        };
 
-    const nome = nomeInstituicao.trim();
+        delete dados.errors;
 
-    if (!nome) {
-        setMensagem('Digite o nome da instituição.');
-        return;
-    }
+        try {
+            const resposta = await fetch(
+                'http://localhost:3000/instituicoes',
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(dados)
+                }
+            );
 
-    try {
-        const resposta = await fetch('http://localhost:3000/instituicoes', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                no_entidade: nome
-            })
-        });
+            if (!resposta.ok) {
+                throw new Error('Erro ao cadastrar instituição.');
+            }
 
-        const dadosResposta = await resposta.json();
+            await carregarInstituicoes();
 
-        console.log('Status:', resposta.status);
-        console.log('Resposta do servidor:', dadosResposta);
+            setMensagem('Instituição cadastrada com sucesso!');
+            setShow(false);
 
-        if (!resposta.ok) {
-            throw new Error('Erro ao cadastrar instituição.');
+        } catch (erro) {
+            console.log(erro);
+            setMensagem(erro.message);
         }
-
-        setMensagem('Instituição cadastrada com sucesso!');
-        setNomeInstituicao('');
-
-    } catch (erro) {
-        console.log(erro);
-        setMensagem(erro.message);
-    }
-
-
     };
 
     useEffect(() => {
-        fetch('http://localhost:3000/instituicoes')
-            .then(resposta => resposta.json())
-            .then(dados => {
-                const maiores = dados
-                    .filter(item => item.qt_mat_bas !== null)
-                    .sort((a, b) => b.qt_mat_bas - a.qt_mat_bas)
-                    .slice(0, 10);
+    const carregarEstados = async () => {
+        try {
+            const resposta = await fetch('http://localhost:3000/estados');
 
-                setInstituicoes(maiores);
-            })
-            .catch(erro => console.log('deu erro paizao, conserta ai', erro));
+            if (!resposta.ok) {
+                throw new Error('Erro ao carregar estados.');
+            }
+
+            const dados = await resposta.json();
+
+            setEstados(dados);
+
+            } catch (erro) {
+                console.log(erro);
+            }
+        };
+
+        carregarEstados();
     }, []);
 
-    const editarInstituicao = (item) => {
+    const editarInstituicao = async (item) => {
         setIdEditando(item.id);
-        setNomeInstituicao(item.no_entidade);
-        setMensagem('');
+
+        setForm({
+            no_entidade: item.no_entidade || "",
+            co_entidade: item.co_entidade || "",
+            no_uf: item.no_uf || "",
+            sg_uf: item.sg_uf || "",
+            co_uf: item.co_uf || "",
+            no_municipio: item.no_municipio || "",
+            co_municipio: item.co_municipio || "",
+            nu_ano_censo: item.nu_ano_censo || "",
+            qt_mat_bas: item.qt_mat_bas ?? ""
+        });
+        const ufId = String(item.co_uf || "");
+
+        setUfSelecionada(ufId);
+
+        if (ufId) {
+            try {
+                const resposta = await fetch(
+                    `http://localhost:3000/municipios?uf_id=${ufId}`
+                );
+
+                if (!resposta.ok) {
+                    throw new Error('Erro ao carregar municípios.');
+                }
+
+                const dados = await resposta.json();
+                setMunicipios(dados);
+
+            } catch (erro) {
+                console.log(erro);
+            }
+        } else {
+            setMunicipios([]);
+        }
+
+        setMensagem("");
+        setShow(true);
     };
 
+    const handleUFChange = async (e) => {
+        const ufId = e.target.value;
+
+        setUfSelecionada(ufId);
+        setMunicipios([]);
+
+        if (!ufId) {
+            setForm(prev => ({
+                ...prev,
+                no_uf: "",
+                sg_uf: "",
+                co_uf: "",
+                no_municipio: "",
+                co_municipio: ""
+            }));
+            return;
+        }
+
+        const estadoSelecionado = estados.find(
+            estado => Number(estado.id) === Number(ufId)
+        );
+
+        if (!estadoSelecionado) {
+            console.log("Estado não encontrado:", ufId);
+            return;
+        }
+
+        setForm(prev => ({
+            ...prev,
+            no_uf: estadoSelecionado.nome,
+            sg_uf: estadoSelecionado.sigla,
+            co_uf: estadoSelecionado.id,
+            no_municipio: "",
+            co_municipio: ""
+        }));
+
+        try {
+            const resposta = await fetch(
+                `http://localhost:3000/municipios?uf_id=${ufId}`
+            );
+
+            if (!resposta.ok) {
+                throw new Error("Erro ao carregar municípios.");
+            }
+
+            const dados = await resposta.json();
+            setMunicipios(dados);
+
+        } catch (erro) {
+            console.log(erro);
+        }
+    };
+
+    const handleMunicipioChange = (e) => {
+        const municipioId = Number(e.target.value);
+
+        const municipioSelecionado = municipios.find(
+            municipio => Number(municipio.id) === municipioId
+        );
+
+        if (!municipioSelecionado) return;
+
+        setForm(prev => ({
+            ...prev,
+            no_municipio: municipioSelecionado.nome,
+            co_municipio: municipioSelecionado.id
+        }));
+    };
+
+    const abrirModalCadastro = () => {
+        setForm({
+            no_entidade: "",
+            co_entidade: "",
+            no_uf: "",
+            sg_uf: "",
+            co_uf: "",
+            no_municipio: "",
+            co_municipio: "",
+            nu_ano_censo: "",
+            qt_mat_bas: ""
+        });
+
+        setIdEditando(null);
+        setUfSelecionada("");
+        setMunicipios([]);
+        setMensagem("");
+        setShow(true);
+    };
+
+//=================================================================================================================================
     return (
         
             <div>
+
                 <h2 className="mt-4 mb-3">
-                    Top 10 Maiores Matrículas das Instuiçoes da Paraíba
+                    Top 10 Maiores Matrículas
                 </h2>
-
-                <Form onSubmit={idEditando ? salvarEdicao : cadastrarInstituicao}>
-
-                    <Form.Group className="mb-3">
-                        <Form.Label>Nome da instituiçao</Form.Label>
-
-                        <Form.Control
-                            type="text"
-                            placeholder="Digite o nome da instituiçao"
-                            value={nomeInstituicao}
-                            onChange={(e) => setNomeInstituicao(e.target.value)}
-                        />
-                    </Form.Group>
-
-                    <Button type="submit" variant="primary">
-                        {idEditando ? 'Salvar alteraçaes' : 'Cadastrar instituiçao'}
-                    </Button>
-
-                </Form>
-
-                {mensagem && (
-                    <Alert variant="info">
-                        {mensagem}
-                    </Alert>
-                )}
 
                 <Table striped bordered hover responsive >
                     <thead>
@@ -222,7 +426,7 @@ const InstituicaoEnsino = () => {
                                 <Button
                                     variant="danger"
                                     size="sm"
-                                    onClick={() => excluirInstituicao(item.id)}
+                                    onClick={() => abrirModal(item)}
                                 >
                                     Excluir
                                 </Button>
@@ -231,8 +435,156 @@ const InstituicaoEnsino = () => {
                         ))}
                     </tbody>
                 </Table>
+
+                <Button type="button" onClick= {abrirModalCadastro} variant="primary">Cadastrar Instituiçao</Button>
+                        
+                <Modal show={show} onHide={showModal}>
+                    <Modal.Header closeButton>
+                        <Modal.Title>Modal heading</Modal.Title>
+                    </Modal.Header>
+                    <Modal.Body>
+                        <form>
+                            <select
+                                name="co_uf"
+                                value={ufSelecionada}
+                                onChange={handleUFChange}
+                            >
+                                <option value="">Selecione uma UF</option>
+
+                                {estados.map(estado => (
+                                    <option key={estado.id} value={estado.id}>
+                                        {estado.nome} ({estado.sigla})
+                                    </option>
+                                ))}
+                            </select>
+                            {form.errors?.co_uf && (
+                                <span className="text-danger">
+                                    {form.errors.co_uf}
+                                </span>
+                            )}
+                            <select
+                                name="co_municipio"
+                                value={form.co_municipio}
+                                disabled={!ufSelecionada}
+                                onChange={handleMunicipioChange}
+                            >
+                                <option value="">Selecione um município</option>
+
+                                {municipios.map(municipio => (
+                                    <option key={municipio.id} value={municipio.id}>
+                                        {municipio.nome}
+                                    </option>
+                                ))}
+                            </select>
+                            {form.errors?.co_municipio && (
+                                <span className="text-danger">
+                                    {form.errors.co_municipio}
+                                </span>
+                            )}
+                             <div>
+                                <label>Nome da instituição:</label>
+                                <input
+                                    type="text"
+                                    name="no_entidade"
+                                    value={form.no_entidade}
+                                    onChange={handleChange}
+                                />
+                                {form.errors?.no_entidade && (
+                                    <span className="text-danger">
+                                        {form.errors.no_entidade}
+                                    </span>
+                                )}
+                            </div>
+
+                            <div>
+                                <label>Código da instituição:</label>
+                                <input
+                                    type="number"
+                                    name="co_entidade"
+                                    value={form.co_entidade}
+                                    onChange={handleChange}
+                                />
+                                {form.errors?.co_entidade && (
+                                    <span className="text-danger">
+                                        {form.errors.co_entidade}
+                                    </span>
+                                )}
+                            </div>
+
+                            <div>
+                                <label>Ano do Censo:</label>
+                                <input
+                                    type="number"
+                                    name="nu_ano_censo"
+                                    value={form.nu_ano_censo}
+                                    onChange={handleChange}
+                                />
+                                {form.errors?.nu_ano_censo && (
+                                    <span className="text-danger">
+                                        {form.errors.nu_ano_censo}
+                                    </span>
+                                )}
+                            </div>
+                            <div>
+                                <label>Quantidade de matrículas básicas:</label>
+                                <input
+                                    type="number"
+                                    name="qt_mat_bas"
+                                    value={form.qt_mat_bas}
+                                    onChange={handleChange}
+                                    min="0"
+                                />
+                                {form.errors?.qt_mat_bas && (
+                                    <span className="text-danger">
+                                        {form.errors.qt_mat_bas}
+                                    </span>
+                                )}
+                            </div>
+                        </form>
+                    </Modal.Body>
+                    <Modal.Footer>
+                        <Button variant="secondary" onClick={showModal}>
+                            Close
+                        </Button>
+                        <Button type="submit" variant="primary" onClick={salvarForm}>
+                            Save Changes
+                        </Button>
+                    </Modal.Footer>
+                </Modal>
+
+                <Modal
+                    show={mostrarModal}
+                    onHide={fecharModal}
+                    centered
+                >
+                    <Modal.Header closeButton>
+                        <Modal.Title>Confirmar exclusao</Modal.Title>
+                    </Modal.Header>
+
+                    <Modal.Body>
+                        Tem certeza?
+                        {' '}
+                        <strong>{instituicaoExcluir?.no_entidade}</strong>?
+                    </Modal.Body>
+
+                    <Modal.Footer>
+                        <Button
+                            variant="secondary"
+                            onClick={fecharModal}
+                        >
+                            Tenho nao
+                        </Button>
+
+                        <Button
+                            variant="danger"
+                            onClick={excluirInstituicao}
+                        >
+                            Exclua
+                        </Button>
+                    </Modal.Footer>
+                </Modal>
             </div>  
     );
-};
 
+};
 export default InstituicaoEnsino;
